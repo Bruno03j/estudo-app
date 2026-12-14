@@ -1,6 +1,7 @@
 import { h, bloco, aviso, bolha, fmtH, fmtMin, fmtData, fmtDM } from '../ui.js';
 import * as D from '../dados.js';
 import * as C from '../cronometro.js';
+import { blocoQuestoes } from './bloco-questoes.js';
 
 const TIPOS = [
   { v: 'teoria', rot: 'Teoria', dica: 'primeiro estudo do assunto: aula, leitura da lei, resumo' },
@@ -117,32 +118,6 @@ function blocoHistorico(x) {
     : h('p', { class: 'vazio' }, 'Nenhum registro ainda.'));
 }
 
-function blocoBanco(id) {
-  const alvo = h('div', null, h('p', { class: 'vazio' }, 'Carregando as questões…'));
-  D.bancoDe(id).then(qs => {
-    alvo.replaceChildren();
-    if (!qs.length) { alvo.append(h('p', { class: 'vazio' }, 'Ainda não há questões deste assunto. O agente gerador cria em lotes.')); return; }
-    const familias = new Set(qs.map(q => q.familia)).size;
-    const porDif = [1, 2, 3].map(d => qs.filter(q => q.dificuldade === d).length);
-    const fontes = new Map();
-    for (const q of qs) for (const f of q.fontes || []) {
-      const chave = f.url || f.descricao;
-      if (!fontes.has(chave)) fontes.set(chave, f);
-    }
-    alvo.append(
-      h('p', { class: 'banco-num' }, h('strong', null, `${qs.length} questões`), ` em ${familias} ${familias === 1 ? 'família' : 'famílias'} de variantes · fácil ${porDif[0]}, média ${porDif[1]}, difícil ${porDif[2]}`),
-      h('p', null, 'Treino e prova sem consulta entram na fase 2 do site.'),
-      h('h3', null, 'Fontes oficiais usadas nas questões (bom para estudar)'),
-      h('ul', { class: 'fontes' }, [...fontes.values()].slice(0, 12).map(f => h('li', null,
-        /^https?:\/\//.test(f.url || '') ? h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer' }, f.descricao || f.url) : (f.descricao || '')))));
-  }).catch(e => { alvo.replaceChildren(h('p', { class: 'aviso aviso-erro' }, 'Não consegui ler as questões: ' + e.message)); });
-  return bloco({
-    titulo: 'Questões no banco',
-    legenda: 'Cada família cobra o mesmo fato de jeitos diferentes, para você treinar o conteúdo e não decorar a prova.',
-    fonte: `questoes/${id}.json no repositório privado (gerado pelo agente gerador-questoes)`,
-  }, alvo);
-}
-
 export function assunto(id, q) {
   const a = D.assunto(id);
   if (!a) return h('div', { class: 'tela' }, h('h1', null, 'Assunto não encontrado'), h('a', { href: '#/painel' }, 'Voltar ao painel'));
@@ -155,5 +130,6 @@ export function assunto(id, q) {
     h('p', { class: 'olho' }, id),
     h('h1', null, a.assunto),
     msg,
-    h('div', { class: 'grade' }, blocoCronometro(id), blocoRegistro(id, x, q), blocoSituacao(x), blocoHistorico(x), blocoBanco(id)));
+    h('div', { class: 'grade' }, blocoCronometro(id), blocoRegistro(id, x, q), blocoSituacao(x), blocoHistorico(x),
+      blocoQuestoes({ assuntos: [id], titulo: `${id} — ${a.assunto}`, voltar: '#/a/' + id, fontes: true })));
 }

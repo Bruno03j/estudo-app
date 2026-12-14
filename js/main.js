@@ -7,6 +7,9 @@ import { materia } from './telas/materia.js';
 import { assunto } from './telas/assunto.js';
 import { ajustes } from './telas/ajustes.js';
 import { entrada } from './telas/entrada.js';
+import { telaSessao, conferirVolta } from './telas/sessao.js';
+import { telaResultado } from './telas/resultado.js';
+import * as P from './prova.js';
 
 const raiz = document.getElementById('app');
 const nav = document.getElementById('abas');
@@ -49,7 +52,11 @@ function desenharEnvio(r = {}) {
 
 function desenhar() {
   if (!D.est.carregado) return;
-  const r = rota();
+  let r = rota();
+  const s = P.sessao();
+  const emProva = !!s && s.modo === 'prova';
+  if (emProva && r.tela !== 'sessao') { history.replaceState(null, '', '#/sessao'); r = rota(); }
+  document.body.classList.toggle('em-prova', emProva);
   const foco = document.activeElement && document.activeElement.id;
   const cursor = foco && document.activeElement.selectionStart;
   desenharAbas(r);
@@ -59,6 +66,8 @@ function desenhar() {
   if (r.tela === 'm') tela = materia(r.param, r.q);
   else if (r.tela === 'a') tela = assunto(r.param, r.q);
   else if (r.tela === 'ajustes') tela = ajustes();
+  else if (r.tela === 'sessao') tela = telaSessao();
+  else if (r.tela === 'resultado') tela = telaResultado(r.param);
   else tela = painel(r.q);
   raiz.replaceChildren(tela);
   const titulo = tela.querySelector('h1');
@@ -102,6 +111,7 @@ async function iniciar(erro) {
       h('button', { class: 'botao', onclick: () => iniciar() }, 'Tentar de novo')));
     return;
   }
+  if (document.hasFocus()) conferirVolta();
   ultimaRota = location.hash.split('?')[0];
   desenhar();
   if (D.nPendentes()) D.enviar();

@@ -8,7 +8,7 @@ export const INTERVALOS_REVISAO = [1, 7, 30]; // dias depois da teoria, da 1ª e
 
 export const est = {
   edital: [], materias: [], metas: {}, metasSha: null,
-  sessoes: [], banco: {}, carregado: false,
+  sessoes: [], tentativas: [], banco: {}, comBanco: new Set(), carregado: false,
 };
 
 // ---------- datas (sempre no fuso do aparelho, formato AAAA-MM-DD) ----------
@@ -24,27 +24,32 @@ export const inicioSemana = s => { const d = paraData(s); d.setDate(d.getDate() 
 export const materiaDe = id => id.slice(0, 3);
 export const materia = codigo => est.materias.find(m => m.codigo === codigo);
 export const assunto = id => est.edital.find(a => a.id === id);
-const arqMes = data => `dados/estudo-${data.slice(0, 7)}.json`;
+const PREFIXO = { sessoes: 'estudo', tentativas: 'tentativas' };
+const arqMes = (data, col = 'sessoes') => `dados/${PREFIXO[col]}-${data.slice(0, 7)}.json`;
 
 // ---------- carga ----------
 export async function carregar() {
-  const [ed, ma, me, lista] = await Promise.all([
+  const [ed, ma, me, lista, banco] = await Promise.all([
     gh.lerJson('edital.json'), gh.lerJson('materias.json'),
-    gh.lerJson('dados/metas.json'), gh.listar('dados'),
+    gh.lerJson('dados/metas.json'), gh.listar('dados'), gh.listar('questoes'),
   ]);
   if (!ed || !ma) throw new Error('O repositório não tem edital.json ou materias.json.');
   est.edital = ed.dados;
   est.materias = ma.dados;
   est.metas = me ? me.dados : { horas_semana: 22, meta_acerto: 0.8 };
   est.metasSha = me ? me.sha : null;
-  const arquivos = lista.filter(f => /^estudo-\d{4}-\d{2}\.json$/.test(f.name));
-  const lidos = await Promise.all(arquivos.map(f => gh.lerJson('dados/' + f.name)));
-  est.sessoes = lidos.flatMap(l => (l ? l.dados : []));
-  for (const op of fila()) est.sessoes = aplicar(est.sessoes, op);
+  est.comBanco = new Set(banco.map(f => f.name.replace(/\.json$/, '')));
+  for (const col of Object.keys(PREFIXO)) {
+    const re = new RegExp(`^${PREFIXO[col]}-\\d{4}-\\d{2}\\.json$`);
+    const lidos = await Promise.all(lista.filter(f => re.test(f.name)).map(f => gh.lerJson('dados/' + f.name)));
+    est[col] = lidos.flatMap(l => (l ? l.dados : []));
+  }
+  for (const op of fila()) est[op.col || 'sessoes'] = aplicar(est[op.col || 'sessoes'], op);
   est.carregado = true;
 }
 
 export async function bancoDe(id) {
+  if (!est.comBanco.has(id)) return [];
   if (!(id in est.banco)) {
     const r = await gh.lerJson(`questoes/${id}.json`);
     est.banco[id] = r ? r.dados : [];
@@ -63,7 +68,8 @@ function gravarFila(f) { localStorage.setItem(LS_FILA, JSON.stringify(f)); }
 export const nPendentes = () => fila().length;
 
 function aplicar(lista, op) {
-  if (op.op === 'add') return lista.some(s => s.id === op.sessao.id) ? lista : [...lista, op.sessao];
+  const item = op.item || op.sessao;
+  if (op.op === 'add') return lista.some(s => s.id === item.id) ? lista : [...lista, item];
   return lista.filter(s => s.id !== op.id);
 }
 
@@ -71,16 +77,24 @@ const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(
 
 function enfileirar(op) {
   op.k = novoId();
+  op.col = op.col || 'sessoes';
   gravarFila([...fila(), op]);
-  est.sessoes = aplicar(est.sessoes, op);
+  est[op.col] = aplicar(est[op.col], op);
   return enviar();
 }
 
 /** Registra um bloco de estudo: { assunto, data, hora, minutos, tipo, obs }. */
 export function registrar(s) {
   const sessao = { id: novoId(), ...s, registrado_em: new Date().toISOString() };
-  return enfileirar({ op: 'add', arq: arqMes(sessao.data), sessao });
+  return enfileirar({ op: 'add', arq: arqMes(sessao.data), item: sessao });
 }
+
+/** Registra uma prova ou treino terminado. */
+export function registrarTentativa(t) {
+  const item = { ...t, registrado_em: new Date().toISOString() };
+  return enfileirar({ op: 'add', col: 'tentativas', arq: arqMes(item.data, 'tentativas'), item });
+}
+export const novaId = () => novoId();
 
 export function apagar(sessao) {
   return enfileirar({ op: 'del', arq: arqMes(sessao.data), id: sessao.id });
@@ -111,10 +125,10 @@ async function _enviar() {
         let lista = atual ? atual.dados : [];
         for (const op of ops) lista = aplicar(lista, op);
         lista.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
-        const o = ops[0];
-        const msg = ops.length === 1 && o.op === 'add'
-          ? `estudo: ${o.sessao.assunto}, ${o.sessao.minutos} min (${o.sessao.tipo})`
-          : `estudo: ${ops.length} alterações em ${arq}`;
+        const o = ops[0], it = o.item || o.sessao;
+        const msg = ops.length > 1 || o.op !== 'add' ? `dados: ${ops.length} alterações em ${arq}`
+          : o.col === 'tentativas' ? `questoes: ${it.modo} ${it.assuntos.join(', ')}, ${it.acertos}/${it.total}`
+            : `estudo: ${it.assunto}, ${it.minutos} min (${it.tipo})`;
         await gh.gravarJson(arq, lista, atual && atual.sha, msg);
         ok = true;
       } catch (e) {

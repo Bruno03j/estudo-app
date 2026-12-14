@@ -1,5 +1,6 @@
 import { h, bloco, bolha, fmtH, fmtDM, fmtData, fmtNum, fmtPct } from '../ui.js';
 import * as D from '../dados.js';
+import { blocoQuestoes } from './bloco-questoes.js';
 
 export function materia(codigo, q) {
   const m = D.materia(codigo);
@@ -95,5 +96,6 @@ export function materia(codigo, q) {
   }, filtros, lista.length ? tabela : h('p', { class: 'vazio' }, 'Nenhum assunto com esses filtros.'),
   h('p', { class: 'dica' }, 'Clique no assunto para estudar, registrar o tempo e ver as questões.'));
 
-  return h('div', { class: 'tela tela-materia' }, cabecalho, h('div', { class: 'grade' }, resumo, assuntos));
+  const questoes = blocoQuestoes({ assuntos: todos.map(a => a.id), titulo: m.nome, voltar: '#/m/' + codigo });
+  return h('div', { class: 'tela tela-materia' }, cabecalho, h('div', { class: 'grade' }, resumo, questoes, assuntos));
 }
