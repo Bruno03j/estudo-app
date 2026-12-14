@@ -16,7 +16,7 @@ function historico(assuntos) {
     return h('li', null,
       h('a', { href: '#/resultado/' + t.id },
         h('strong', null, fmtData(t.data)), ` · ${t.modo === 'prova' ? 'Prova' : 'Treino'} · ${ac} de ${itens.length}`),
-      h('span', { class: 'tag ' + (itens.length && ac / itens.length >= (D.est.metas.meta_acerto || 0.8) ? '' : 'tag-atencao') }, itens.length ? fmtPct(ac / itens.length) : '—'));
+      h('span', { class: 'tag tag-ac ac-' + D.faixa(itens.length ? ac / itens.length : null, D.MIN_QUESTOES) }, itens.length ? fmtPct(ac / itens.length) : '—'));
   }));
 }
 

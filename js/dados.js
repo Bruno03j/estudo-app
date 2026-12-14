@@ -168,7 +168,57 @@ export function situacao() {
     x.status = x.etapa ? ETAPAS[x.etapa] : (x.sessoes.length ? 'Em estudo' : ETAPAS[0]);
     x.vencida = !!x.proxima && x.proxima <= h;
   }
+  // acerto nas provas dos últimos JANELA_ACERTO dias
+  const itens = respostasProva(addDias(h, -(JANELA_ACERTO - 1)), h);
+  const meta = est.metas.meta_acerto || 0.8;
+  for (const [id, x] of m) {
+    x.prova = resumo(itens.filter(i => i.assunto === id));
+    x.faixa = faixa(x.prova.pct, x.prova.n);
+    if (x.prova.n >= MIN_QUESTOES && x.prova.pct >= meta && x.revisoes.length >= 2) x.status = DOMINADO;
+  }
   return m;
+}
+
+// ---------- acerto (só prova e simulado; treino tem consulta e não entra) ----------
+export const JANELA_ACERTO = 60;   // dias
+export const MIN_QUESTOES = 5;     // mínimo de questões para a conta valer
+export const DOMINADO = 'Dominado';
+
+/** Respostas de prova entre ini e fim (datas AAAA-MM-DD), cada uma com a data da prova. */
+export function respostasProva(ini, fim) {
+  return est.tentativas
+    .filter(t => t.modo !== 'treino' && t.data >= ini && t.data <= fim)
+    .flatMap(t => t.itens.map(i => ({ ...i, data: t.data })));
+}
+
+/** { n, certas, pct, seg } de uma lista de respostas (em branco conta como erro). */
+export function resumo(itens) {
+  const n = itens.length, certas = itens.filter(i => i.certa).length;
+  return { n, certas, pct: n ? certas / n : null, seg: n ? itens.reduce((t, i) => t + (i.segundos || 0), 0) / n : null };
+}
+
+/** Faixa de cor: 'sem' (poucas questões), 'baixo' (< meta - 20 p.p.), 'medio', 'ok' (>= meta). */
+export function faixa(pct, n) {
+  const meta = est.metas.meta_acerto || 0.8;
+  if (pct == null || n < MIN_QUESTOES) return 'sem';
+  return pct >= meta ? 'ok' : pct >= meta - 0.2 ? 'medio' : 'baixo';
+}
+
+/**
+ * Nota estimada até `fim`: acerto de cada matéria (últimos JANELA_ACERTO dias) × pontos da matéria.
+ * Só entram matérias com MIN_QUESTOES ou mais. A projeção leva a média das matérias testadas para os 80 pontos.
+ */
+export function notaEstimada(fim) {
+  const itens = respostasProva(addDias(fim, -(JANELA_ACERTO - 1)), fim);
+  let pontos = 0, cobertos = 0;
+  const porMateria = {};
+  for (const m of est.materias) {
+    const r = resumo(itens.filter(i => materiaDe(i.assunto) === m.codigo));
+    porMateria[m.codigo] = r;
+    if (r.n >= MIN_QUESTOES) { pontos += r.pct * m.pontos; cobertos += m.pontos; }
+  }
+  const total = est.metas.pontos_total || 80;
+  return { pontos, cobertos, total, projecao: cobertos ? pontos / cobertos * total : null, porMateria, n: itens.length };
 }
 
 /** Minutos no intervalo [ini, fim] (datas AAAA-MM-DD), opcionalmente só de uma matéria. */

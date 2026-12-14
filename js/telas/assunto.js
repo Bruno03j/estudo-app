@@ -1,4 +1,4 @@
-import { h, bloco, aviso, bolha, fmtH, fmtMin, fmtData, fmtDM } from '../ui.js';
+import { h, bloco, aviso, bolha, fmtH, fmtMin, fmtData, fmtDM, fmtPct } from '../ui.js';
 import * as D from '../dados.js';
 import * as C from '../cronometro.js';
 import { blocoQuestoes } from './bloco-questoes.js';
@@ -88,11 +88,14 @@ function blocoSituacao(x) {
   const hj = D.hoje();
   return bloco({
     titulo: 'Situação do assunto',
-    legenda: 'A revisão vence 1 dia depois da teoria, 7 dias depois da 1ª revisão e 30 dias depois das seguintes.',
+    legenda: `A revisão vence 1 dia depois da teoria, 7 dias depois da 1ª revisão e 30 dias depois das seguintes. Dominado: acerto na meta com ${D.MIN_QUESTOES} questões de prova ou mais e 2 revisões feitas.`,
     fonte: 'seus registros de estudo deste assunto',
   }, h('dl', { class: 'dl' },
     h('dt', null, 'Situação'), h('dd', null, bolha(x.etapa, { vencida: x.vencida }), ' ', x.status),
     h('dt', null, 'Tempo total'), h('dd', null, x.min ? fmtMin(x.min) : 'nada ainda'),
+    h('dt', null, 'Acerto nas provas'), h('dd', null, x.prova.n
+      ? h('span', { class: 'tag tag-ac ac-' + x.faixa }, `${fmtPct(x.prova.pct)} em ${x.prova.n} questões (${D.JANELA_ACERTO} dias)`)
+      : 'nenhuma prova ainda'),
     h('dt', null, 'Teoria em'), h('dd', null, fmtData(x.teoria)),
     h('dt', null, 'Revisões feitas'), h('dd', null, x.revisoes.length ? x.revisoes.map(fmtDM).join(', ') : 'nenhuma'),
     h('dt', null, 'Próxima revisão'), h('dd', null,

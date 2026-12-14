@@ -23,7 +23,7 @@ export function materia(codigo, q) {
     history.replaceState(null, '', `#/m/${codigo}` + (qs.toString() ? '?' + qs : ''));
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   };
-  const statusOpcoes = ['Não iniciado', 'Em estudo', ...D.ETAPAS.slice(1)];
+  const statusOpcoes = ['Não iniciado', 'Em estudo', ...D.ETAPAS.slice(1), D.DOMINADO];
   const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const lista = todos.filter(a => {
     const x = sit.get(a.id);
@@ -44,10 +44,13 @@ export function materia(codigo, q) {
   const minSem = D.minutos(sem, D.addDias(sem, 6), codigo);
   const vistos = todos.filter(a => sit.get(a.id).teoria).length;
   const venc = todos.filter(a => sit.get(a.id).vencida).length;
+  const meta = D.est.metas.meta_acerto || 0.8;
+  const prova = D.resumo(D.respostasProva(D.addDias(hj, -(D.JANELA_ACERTO - 1)), hj).filter(i => D.materiaDe(i.assunto) === codigo));
+  const dominados = todos.filter(a => sit.get(a.id).status === D.DOMINADO).length;
   const resumo = bloco({
     titulo: 'Como está a matéria',
-    legenda: 'Verde: meta batida. Laranja: abaixo da meta ou revisão pendente.',
-    fonte: 'seus registros de estudo e ciclo de estudo (materias.json)',
+    legenda: `Verde: meta batida. Laranja: abaixo da meta ou revisão pendente. Acerto: só provas sem consulta dos últimos ${D.JANELA_ACERTO} dias. Dominado: acerto na meta com ${D.MIN_QUESTOES} questões ou mais e 2 revisões feitas.`,
+    fonte: 'seus registros de estudo, suas provas (dados/tentativas-AAAA-MM.json) e ciclo de estudo (materias.json)',
     recorte: `semana atual (${fmtDM(sem)} a ${fmtDM(D.addDias(sem, 6))}) e situação de hoje`,
   }, h('div', { class: 'kpis' },
     h('div', { class: 'kpi ' + (minSem >= m.horas_semana * 60 ? 'kpi-ok' : 'kpi-atencao') },
@@ -56,7 +59,13 @@ export function materia(codigo, q) {
     h('div', { class: 'kpi' }, h('span', { class: 'kpi-valor' }, `${vistos} de ${todos.length}`),
       h('span', { class: 'kpi-rotulo' }, 'assuntos com teoria vista')),
     h('div', { class: 'kpi ' + (venc ? 'kpi-atencao' : 'kpi-ok') }, h('span', { class: 'kpi-valor' }, String(venc)),
-      h('span', { class: 'kpi-rotulo' }, 'revisões para hoje ou atrasadas'))));
+      h('span', { class: 'kpi-rotulo' }, 'revisões para hoje ou atrasadas')),
+    h('div', { class: 'kpi ' + (prova.n ? (prova.pct >= meta ? 'kpi-ok' : 'kpi-atencao') : '') },
+      h('span', { class: 'kpi-valor' }, prova.n ? fmtPct(prova.pct) : '—'),
+      h('span', { class: 'kpi-rotulo' }, 'de acerto nas provas'),
+      h('span', { class: 'kpi-detalhe' }, prova.n ? `${prova.certas} de ${prova.n} questões · meta ${fmtPct(meta)}` : 'nenhuma prova ainda')),
+    h('div', { class: 'kpi' }, h('span', { class: 'kpi-valor' }, `${dominados} de ${todos.length}`),
+      h('span', { class: 'kpi-rotulo' }, 'assuntos dominados'))));
 
   let tempo;
   const filtros = h('div', { class: 'filtros filtros-bloco', role: 'search' },
@@ -73,7 +82,7 @@ export function materia(codigo, q) {
   const tabela = h('table', { class: 'tabela' },
     h('caption', { class: 'sr' }, `Assuntos de ${m.nome}`),
     h('thead', null, h('tr', null,
-      ['', 'Assunto', 'Situação', 'Horas', 'Teoria em', 'Próxima revisão'].map(t => h('th', { scope: 'col' }, t)))),
+      ['', 'Assunto', 'Situação', 'Horas', 'Acerto (provas)', 'Teoria em', 'Próxima revisão'].map(t => h('th', { scope: 'col' }, t)))),
     h('tbody', null, lista.map(a => {
       const x = sit.get(a.id);
       return h('tr', { class: x.vencida ? 'linha-vencida' : '' },
@@ -81,6 +90,7 @@ export function materia(codigo, q) {
         h('td', { 'data-rot': 'Assunto' }, h('a', { href: '#/a/' + a.id, class: 'link-assunto' }, h('strong', null, a.id), ' ', a.assunto)),
         h('td', { 'data-rot': 'Situação' }, x.status),
         h('td', { 'data-rot': 'Horas', class: 'num' }, x.min ? fmtH(x.min) : '—'),
+        h('td', { 'data-rot': 'Acerto (provas)', class: 'num' }, x.prova.n ? h('span', { class: 'tag tag-ac ac-' + x.faixa }, `${fmtPct(x.prova.pct)} · ${x.prova.n} q.`) : '—'),
         h('td', { 'data-rot': 'Teoria em' }, fmtData(x.teoria)),
         h('td', { 'data-rot': 'Próxima revisão' },
           x.proxima ? h('span', { class: x.vencida ? 'tag tag-atencao' : 'tag' }, x.proxima < hj ? `atrasada (${fmtDM(x.proxima)})` : x.proxima === hj ? 'hoje' : fmtData(x.proxima)) : '—'));
