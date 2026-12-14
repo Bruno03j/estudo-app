@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>Estudo ALMT</title>
+  <link rel="icon" href="icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="pular" href="#app">Pular para o conteúdo</a>
+  <header class="topo">
+    <div class="topo-linha">
+      <a class="marca" href="#/painel" aria-label="Estudo ALMT, ir para o painel">
+        <span class="marca-bolhas" aria-hidden="true"><i></i><i></i><i class="cheia"></i><i></i><i></i></span>
+        <span class="marca-texto">Estudo ALMT <small>Técnico Legislativo</small></span>
+      </a>
+      <span id="status-envio" class="status-envio" role="status"></span>
+    </div>
+    <nav id="abas" class="abas" aria-label="Matérias"></nav>
+    <div id="barra-cronometro" class="barra-cronometro" hidden></div>
+  </header>
+  <main id="app" tabindex="-1"></main>
+</body>
+</html>
