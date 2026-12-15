@@ -9,6 +9,7 @@ export const INTERVALOS_REVISAO = [1, 7, 30]; // dias depois da teoria, da 1ª e
 export const est = {
   edital: [], materias: [], metas: {}, metasSha: null,
   sessoes: [], tentativas: [], banco: {}, comBanco: new Set(), simulados: [], imagens: {}, carregado: false,
+  arquivos: { questoes: [], simulados: [] }, // listagens com o sha de cada arquivo, para a cópia offline
 };
 
 // ---------- datas (sempre no fuso do aparelho, formato AAAA-MM-DD) ----------
@@ -40,6 +41,7 @@ export async function carregar() {
   est.metas = me ? me.dados : { horas_semana: 22, meta_acerto: 0.8 };
   est.metasSha = me ? me.sha : null;
   est.comBanco = new Set(banco.map(f => f.name.replace(/\.json$/, '')));
+  est.arquivos = { questoes: banco.filter(f => f.name.endsWith('.json')), simulados: sims };
   for (const col of Object.keys(PREFIXO)) {
     const re = new RegExp(`^${PREFIXO[col]}-\\d{4}-\\d{2}\\.json$`);
     const lidos = await Promise.all(lista.filter(f => re.test(f.name)).map(f => gh.lerJson('dados/' + f.name)));
@@ -47,6 +49,60 @@ export async function carregar() {
   }
   for (const op of fila()) est[op.col || 'sessoes'] = aplicar(est[op.col || 'sessoes'], op);
   est.carregado = true;
+  if (!gh.rede.offline) localStorage.setItem(LS_SINC, new Date().toISOString());
+}
+
+// ---------- cópia para estudar sem internet ----------
+const LS_SINC = 'ea.sincronizado_em';
+const LS_BAIXADO = 'ea.baixado_em';
+export const sincronizadoEm = () => localStorage.getItem(LS_SINC);
+export const baixadoEm = () => localStorage.getItem(LS_BAIXADO);
+
+/** Tudo o que a prova e o simulado precisam: bancos, simulados prontos e as figuras deles. */
+async function arquivosParaCopia() {
+  const lista = est.arquivos.questoes.map(f => ({ caminho: 'questoes/' + f.name, sha: f.sha, tipo: 'json' }));
+  for (const f of est.arquivos.simulados) {
+    if (f.type === 'dir') {
+      let figuras = [];
+      try { figuras = await gh.listar('simulados/' + f.name); } catch { /* sem internet e sem cópia da pasta */ }
+      for (const im of figuras) {
+        if (/\.(png|jpe?g)$/i.test(im.name)) lista.push({ caminho: `simulados/${f.name}/${im.name}`, sha: im.sha, tipo: 'imagem' });
+      }
+    } else if (f.name.endsWith('.json')) lista.push({ caminho: 'simulados/' + f.name, sha: f.sha, tipo: 'json' });
+  }
+  return lista;
+}
+
+/** Situação da cópia: { total, prontos }. */
+export async function estadoCopia() {
+  const lista = await arquivosParaCopia();
+  const ok = await Promise.all(lista.map(a => gh.temCopia(a.caminho, a.sha)));
+  return { total: lista.length, prontos: ok.filter(Boolean).length };
+}
+
+let baixando = null;
+/** Baixa para este aparelho o que falta ou mudou. Devolve { total, baixados, erro }. */
+export function baixarTudo() {
+  if (!baixando) baixando = _baixarTudo().finally(() => { baixando = null; });
+  return baixando;
+}
+async function _baixarTudo() {
+  const lista = await arquivosParaCopia();
+  let baixados = 0, erro = null;
+  for (const a of lista) {
+    if (await gh.temCopia(a.caminho, a.sha)) continue;
+    try {
+      if (a.tipo === 'imagem') { const url = await gh.lerImagem(a.caminho); if (url) est.imagens[a.caminho] = url; }
+      else {
+        const r = await gh.lerJson(a.caminho);
+        const id = a.caminho.startsWith('questoes/') ? a.caminho.slice(9, -5) : 'sim:' + a.caminho.slice(10, -5);
+        if (r) est.banco[id] = r.dados;
+      }
+      baixados++;
+    } catch (e) { erro = e; if (gh.rede.offline) break; }
+  }
+  if (!erro) localStorage.setItem(LS_BAIXADO, new Date().toISOString());
+  return { total: lista.length, baixados, erro };
 }
 
 /** Questões de um assunto (ID do edital) ou de um simulado pronto ('sim:<nome>'). */

@@ -1,5 +1,5 @@
 import { h, aviso } from './ui.js';
-import { conf } from './gh.js';
+import { conf, rede, aoMudarRede } from './gh.js';
 import * as D from './dados.js';
 import * as C from './cronometro.js';
 import { painel } from './telas/painel.js';
@@ -55,8 +55,17 @@ function desenharCronometro() {
     h('a', { href: '#/a/' + c.assunto }, 'Abrir'));
 }
 
+const semInternet = () => rede.offline || !navigator.onLine;
 function desenharEnvio(r = {}) {
   const n = D.nPendentes();
+  if (semInternet() && !r.enviando) {
+    const em = D.sincronizadoEm();
+    statusEnvio.className = 'status-envio offline';
+    statusEnvio.textContent = 'Sem internet' + (n ? ` · ${n} a enviar` : '');
+    statusEnvio.title = 'Usando a cópia deste aparelho' + (em ? ' de ' + new Date(em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '') +
+      '. O que você registrar vai para o GitHub quando a internet voltar.';
+    return;
+  }
   statusEnvio.className = 'status-envio' + (r.enviando ? '' : n ? ' pendente' : ' ok');
   statusEnvio.textContent = r.enviando ? 'Enviando…' : n ? `${n} a enviar` : 'Salvo no GitHub';
   statusEnvio.title = n ? 'Registros guardados neste aparelho, esperando envio. Veja em Ajustes.' : 'Tudo salvo no repositório privado.';
@@ -106,7 +115,22 @@ setInterval(() => {
 }, 1000);
 
 D.aoMudarEnvio(desenharEnvio);
-window.addEventListener('online', () => D.enviar());
+aoMudarRede(() => desenharEnvio());
+window.addEventListener('offline', () => desenharEnvio());
+window.addEventListener('online', () => { desenharEnvio(); if (!D.est.carregado) return; D.enviar(); baixarEmSegundoPlano(); });
+
+/** Deixa o banco de questões e os simulados neste aparelho, para estudar sem internet. */
+function baixarEmSegundoPlano() {
+  if (semInternet()) return;
+  D.baixarTudo().then(r => { if (r.baixados && location.hash.startsWith('#/ajustes')) desenhar(); }).catch(() => {});
+}
+
+// App instalável: o service worker guarda o programa para abrir sem internet.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.pedidoInstalar = e; if (location.hash.startsWith('#/ajustes')) desenhar(); });
+window.addEventListener('appinstalled', () => { window.pedidoInstalar = null; if (location.hash.startsWith('#/ajustes')) desenhar(); });
 
 async function iniciar(erro) {
   if (!conf.token) {
@@ -120,15 +144,18 @@ async function iniciar(erro) {
     await D.carregar();
   } catch (e) {
     if (e.status === 401) { conf.esquecer(); return iniciar('O GitHub recusou a chave salva (expirou ou foi apagada). Cole uma nova.'); }
+    const texto = semInternet() ? 'Sem internet, e os seus dados ainda não estão neste aparelho. Abra o site uma vez com internet para guardar uma cópia.'
+      : 'Não consegui carregar os dados: ' + e.message;
     raiz.replaceChildren(h('div', { class: 'tela' },
-      aviso('Não consegui carregar os dados: ' + e.message, 'erro'),
+      aviso(texto, 'erro'),
       h('button', { class: 'botao', onclick: () => iniciar() }, 'Tentar de novo')));
     return;
   }
   if (document.hasFocus()) conferirVolta();
   ultimaRota = location.hash.split('?')[0];
   desenhar();
-  if (D.nPendentes()) D.enviar();
+  if (D.nPendentes() && !semInternet()) D.enviar();
+  setTimeout(baixarEmSegundoPlano, 1500);
 }
 
 iniciar();

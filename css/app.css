@@ -66,6 +66,7 @@ h3 { font-size: 1.1rem; margin-top: 1rem; }
 .status-envio { font-size: .85rem; font-weight: 600; padding: .2rem .7rem; border-radius: 999px; border: 2px solid currentColor; white-space: nowrap; }
 .status-envio.ok { color: var(--certo); }
 .status-envio.pendente { color: var(--atencao); }
+.status-envio.offline { color: var(--papel); background: var(--atencao); border-color: var(--atencao); }
 .status-envio:empty { display: none; }
 
 .abas { display: flex; gap: .3rem; overflow-x: auto; padding: .3rem 1.25rem .5rem; max-width: 1320px; margin: 0 auto; scrollbar-width: thin; }

@@ -1,6 +1,6 @@
 import { h, bloco, aviso } from '../ui.js';
 import * as D from '../dados.js';
-import { conf } from '../gh.js';
+import { conf, rede } from '../gh.js';
 
 let recado = null;
 const redesenhar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -18,8 +18,8 @@ export function ajustes() {
   }, h('dl', { class: 'dl' },
     h('dt', null, 'Repositório de dados'), h('dd', null, conf.repo),
     h('dt', null, 'Chave'), h('dd', null, conf.token ? '••••' + conf.token.slice(-4) : 'nenhuma')),
-  h('button', { class: 'botao', onclick: () => {
-    if (confirm('Apagar a chave deste aparelho? Você vai precisar colar de novo para entrar.')) { conf.esquecer(); location.hash = '#/'; location.reload(); }
+  h('button', { class: 'botao', onclick: async () => {
+    if (confirm('Apagar a chave e a cópia dos dados deste aparelho? Você vai precisar colar a chave de novo para entrar.')) { await conf.esquecer(); location.hash = '#/'; location.reload(); }
   } }, 'Esquecer a chave neste aparelho'));
 
   const envio = bloco({
@@ -55,5 +55,47 @@ export function ajustes() {
     fonte: 'dados/metas.json no repositório privado; corte do resultado final ALMT 2013',
   }, form);
 
-  return h('div', { class: 'tela' }, h('h1', null, 'Ajustes'), msg, h('div', { class: 'grade' }, metasB, envio, conexao));
+  return h('div', { class: 'tela' }, h('h1', null, 'Ajustes'), msg, h('div', { class: 'grade' }, metasB, envio, blocoOffline(), conexao));
+}
+
+const quando = iso => iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'ainda não';
+const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ehIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+
+function blocoOffline() {
+  const copia = h('p', null, 'Conferindo a cópia neste aparelho…');
+  const semRede = rede.offline || !navigator.onLine;
+  D.estadoCopia().then(c => {
+    copia.replaceChildren(
+      h('strong', null, `${c.prontos} de ${c.total}`), ' arquivos de questões e figuras neste aparelho',
+      c.prontos === c.total ? ': dá para fazer treino, prova e simulado sem internet.' : '. Os que faltam baixam sozinhos com internet.');
+  }).catch(() => copia.replaceChildren('Não consegui conferir a cópia neste aparelho.'));
+
+  const instalar = instalado() ? h('p', null, 'O site já está instalado neste aparelho.')
+    : window.pedidoInstalar ? h('button', { class: 'botao botao-forte', onclick: async () => {
+      const pedido = window.pedidoInstalar; window.pedidoInstalar = null;
+      pedido.prompt();
+      await pedido.userChoice.catch(() => {});
+      redesenhar();
+    } }, 'Instalar no aparelho')
+      : h('p', null, ehIphone() ? 'Para instalar no iPhone: no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".'
+        : 'Para instalar: no Chrome, abra o menu ⋮ e toque em "Instalar app" ou "Adicionar à tela inicial".');
+
+  return bloco({
+    titulo: 'Estudar sem internet',
+    legenda: 'Com o site instalado, ele abre sem internet com a última cópia dos seus dados. O que você registrar fica neste aparelho e vai para o GitHub quando a conexão voltar. Ao esquecer a chave, a cópia é apagada.',
+    fonte: 'cópia guardada neste navegador (Cache Storage)',
+  }, h('div', { class: 'caderno-acao' }, instalar),
+  h('dl', { class: 'dl' },
+    h('dt', null, 'Internet'), h('dd', null, semRede ? 'sem conexão agora' : 'conectado'),
+    h('dt', null, 'Dados lidos do GitHub'), h('dd', null, quando(D.sincronizadoEm())),
+    h('dt', null, 'Banco baixado'), h('dd', null, quando(D.baixadoEm()))),
+  copia,
+  !semRede && h('button', { class: 'botao', onclick: async ev => {
+    const b = ev.currentTarget; b.disabled = true; b.textContent = 'Baixando…';
+    const r = await D.baixarTudo().catch(e => ({ erro: e }));
+    recado = r.erro ? { texto: 'Parte não baixou: ' + r.erro.message, tipo: 'erro' }
+      : { texto: r.baixados ? `${r.baixados} arquivos atualizados neste aparelho.` : 'A cópia já estava em dia.', tipo: 'ok' };
+    redesenhar();
+  } }, 'Atualizar a cópia agora'));
 }
