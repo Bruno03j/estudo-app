@@ -53,26 +53,82 @@ export async function bancoDe(assuntos) {
   return listas.flat();
 }
 
+/** Prova e simulado: sem consulta, com tempo e correção só no fim. Treino e revisão: correção na hora. */
+export const semConsulta = s => !!s && (s.modo === 'prova' || s.modo === 'simulado');
+
+const NOMES_MODO = { prova: 'Prova sem consulta', simulado: 'Simulado', treino: 'Treino', revisao: 'Revisão de erros' };
+export const nomeModo = m => NOMES_MODO[m] || m;
+
 /**
- * Cria a sessão e devolve. modo: 'prova' | 'treino'.
- * n: quantas questões; umaPorFamilia: nunca duas versões do mesmo fato.
+ * Cria a sessão e devolve. modo: 'prova' | 'treino' | 'simulado' | 'revisao'.
+ * Ou sorteia do banco dos `assuntos` (n questões, umaPorFamilia), ou usa `questoes` já escolhidas.
+ * `fontes`: de onde recarregar as questões (IDs de assunto ou 'sim:<nome>'); `fixo`: mantém a ordem da prova original.
  */
-export async function iniciar({ modo, titulo, voltar, assuntos, n, umaPorFamilia }) {
-  const banco = await bancoDe(assuntos);
-  const escolhidas = escolher(banco, n, umaPorFamilia || modo === 'prova');
-  if (!escolhidas.length) throw new Error('Não há questões para esses assuntos.');
+export async function iniciar({ modo, titulo, voltar, assuntos, n, umaPorFamilia, questoes, fontes, fixo }) {
+  const sc = modo === 'prova' || modo === 'simulado';
+  const escolhidas = questoes || escolher(await bancoDe(assuntos), n, umaPorFamilia || sc);
+  if (!escolhidas.length) throw new Error('Não há questões para isso.');
   const agora = Date.now();
   const s = {
-    id: D.novaId(), modo, titulo, voltar, assuntos,
-    inicio: agora, limite_ms: modo === 'prova' ? escolhidas.length * MIN_POR_QUESTAO * 60000 : null,
+    id: D.novaId(), modo, titulo, voltar,
+    assuntos: assuntos || [...new Set(escolhidas.map(q => q.assunto))],
+    fontes: fontes || assuntos || [...new Set(escolhidas.map(q => q.assunto))],
+    inicio: agora, limite_ms: sc ? escolhidas.length * MIN_POR_QUESTAO * 60000 : null,
     atual: 0, entrouEm: agora, saidas: 0, fora_ms: 0, foraDesde: null,
-    itens: escolhidas.map(q => ({
-      q: q.id, assunto: q.assunto, familia: q.familia, gabarito: q.gabarito,
-      ordem: embaralhar(LETRAS.filter(k => k in q.alternativas)), resposta: null, conferida: false, ms: 0,
-    })),
+    itens: escolhidas.map(q => {
+      const letras = LETRAS.filter(k => k in q.alternativas);
+      return {
+        q: q.id, assunto: q.assunto, familia: q.familia || q.id, gabarito: q.gabarito, anulada: !!q.anulada,
+        ordem: fixo ? letras : embaralhar(letras), resposta: null, conferida: false, ms: 0,
+      };
+    }),
   };
   salvar(s);
   return s;
+}
+
+// ---------- simulado e revisão de erros ----------
+
+/** Quantas questões de cada matéria no simulado: como na ALMT 2013 (os 20 dos Específicos divididos 7, 7 e 6). */
+export function alvoSimulado() {
+  const alvo = {};
+  let restoEsp = 20;
+  const esp = D.est.materias.filter(m => m.bloco === 'Específicos');
+  for (const m of D.est.materias) if (m.bloco !== 'Específicos') alvo[m.codigo] = Math.round(m.questoes);
+  esp.forEach((m, i) => { const n = Math.ceil(restoEsp / (esp.length - i)); alvo[m.codigo] = n; restoEsp -= n; });
+  return alvo;
+}
+
+/** Sorteia o simulado: por matéria, uma versão por família, até o alvo. Devolve { questoes, porMateria }. */
+export async function montarSimulado() {
+  const alvo = alvoSimulado();
+  const questoes = [], porMateria = {};
+  for (const m of D.est.materias) {
+    const ids = D.est.edital.filter(a => D.materiaDe(a.id) === m.codigo).map(a => a.id);
+    const banco = await bancoDe(ids);
+    const lista = escolher(banco, alvo[m.codigo], true);
+    porMateria[m.codigo] = { alvo: alvo[m.codigo], tem: lista.length, familias: familias(banco).length };
+    questoes.push(...lista);
+  }
+  return { questoes, porMateria }; // em ordem de matéria, como na prova real
+}
+
+/** Questões para rever os fatos vencidos do caderno de erros: outra versão da família quando existir. */
+export async function montarRevisao(vencidas) {
+  const fontes = new Set(vencidas.map(v => v.assunto));
+  for (const nome of D.est.simulados) fontes.add('sim:' + nome);
+  const banco = await bancoDe([...fontes]);
+  const porFam = new Map();
+  for (const q of banco) { const f = q.familia || q.id; if (!porFam.has(f)) porFam.set(f, []); porFam.get(f).push(q); }
+  const questoes = [];
+  for (const v of vencidas) {
+    const vs = porFam.get(v.familia) || [];
+    if (!vs.length) continue;
+    const outras = vs.filter(q => q.id !== v.ultimaQ);
+    const p = outras.length ? outras : vs;
+    questoes.push(p[Math.floor(Math.random() * p.length)]);
+  }
+  return { questoes: embaralhar(questoes), fontes: [...fontes] };
 }
 
 /** Soma o tempo na questão atual (chamar antes de trocar de questão ou entregar). */
@@ -91,8 +147,8 @@ export function irPara(s, i) {
 
 export function marcar(s, letraOriginal) {
   const it = s.itens[s.atual];
-  if (s.modo === 'treino' && it.conferida) return;
-  it.resposta = it.resposta === letraOriginal && s.modo === 'prova' ? null : letraOriginal; // na prova, clicar de novo desmarca
+  if (!semConsulta(s) && it.conferida) return;
+  it.resposta = it.resposta === letraOriginal && semConsulta(s) ? null : letraOriginal; // na prova, clicar de novo desmarca
   salvar(s);
 }
 
@@ -109,7 +165,7 @@ export const restanteMs = s => (s.limite_ms ? s.inicio + s.limite_ms - Date.now(
 // ---------- saídas da tela (só na prova) ----------
 export function sair() {
   const s = sessao();
-  if (!s || s.modo !== 'prova' || s.foraDesde) return;
+  if (!semConsulta(s) || s.foraDesde) return;
   s.foraDesde = Date.now();
   s.saidas += 1;
   salvar(s);
@@ -127,8 +183,12 @@ export function entregar(s, motivo) {
   if (s.foraDesde) { s.fora_ms += Date.now() - s.foraDesde; s.foraDesde = null; }
   fecharTempo(s);
   const fim = Date.now();
-  const valem = s.modo === 'treino' ? s.itens.filter(i => i.conferida) : s.itens;
-  const itens = valem.map(i => ({ q: i.q, assunto: i.assunto, familia: i.familia, ordem: i.ordem, resposta: i.resposta, gabarito: i.gabarito, certa: i.resposta === i.gabarito, segundos: Math.round(i.ms / 1000) }));
+  const valem = semConsulta(s) ? s.itens : s.itens.filter(i => i.conferida);
+  const peso = a => { const m = D.materia(D.materiaDe(a)); return m ? m.peso : 1; };
+  const itens = valem.map(i => ({
+    q: i.q, assunto: i.assunto, familia: i.familia, ordem: i.ordem, resposta: i.resposta, gabarito: i.gabarito,
+    certa: i.anulada || i.resposta === i.gabarito, ...(i.anulada ? { anulada: true } : {}), peso: peso(i.assunto), segundos: Math.round(i.ms / 1000),
+  }));
   const ini = new Date(s.inicio);
   const tentativa = {
     id: s.id, modo: s.modo, titulo: s.titulo, assuntos: s.assuntos,
@@ -137,7 +197,8 @@ export function entregar(s, motivo) {
     limite_s: s.limite_ms ? s.limite_ms / 1000 : null,
     entrega: motivo, saidas: s.saidas, fora_s: Math.round(s.fora_ms / 1000),
     total: itens.length, acertos: itens.filter(i => i.certa).length, em_branco: itens.filter(i => !i.resposta).length,
-    voltar: s.voltar, itens,
+    pontos: itens.reduce((t, i) => t + (i.certa ? i.peso : 0), 0), pontos_max: itens.reduce((t, i) => t + i.peso, 0),
+    fontes: s.fontes, voltar: s.voltar, itens,
   };
   limpar();
   if (!itens.length) return { tentativa: null, envio: Promise.resolve({ ok: true }) };
@@ -147,7 +208,7 @@ export function entregar(s, motivo) {
   for (const i of itens) porAssunto[i.assunto] = (porAssunto[i.assunto] || 0) + i.segundos;
   for (const [assunto, seg] of Object.entries(porAssunto)) {
     const minutos = Math.round(seg / 60);
-    if (minutos >= 1) envios.push(D.registrar({ assunto, data: tentativa.data, hora: tentativa.hora, minutos, tipo: 'questoes', obs: `${s.modo === 'prova' ? 'Prova sem consulta' : 'Treino'} no site` }));
+    if (minutos >= 1) envios.push(D.registrar({ assunto, data: tentativa.data, hora: tentativa.hora, minutos, tipo: 'questoes', obs: `${nomeModo(s.modo)} no site` }));
   }
   return { tentativa, envio: Promise.all(envios).then(rs => rs.find(r => !r.ok) || { ok: true }) };
 }

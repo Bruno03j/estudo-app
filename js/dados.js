@@ -8,7 +8,7 @@ export const INTERVALOS_REVISAO = [1, 7, 30]; // dias depois da teoria, da 1ª e
 
 export const est = {
   edital: [], materias: [], metas: {}, metasSha: null,
-  sessoes: [], tentativas: [], banco: {}, comBanco: new Set(), carregado: false,
+  sessoes: [], tentativas: [], banco: {}, comBanco: new Set(), simulados: [], imagens: {}, carregado: false,
 };
 
 // ---------- datas (sempre no fuso do aparelho, formato AAAA-MM-DD) ----------
@@ -29,10 +29,11 @@ const arqMes = (data, col = 'sessoes') => `dados/${PREFIXO[col]}-${data.slice(0,
 
 // ---------- carga ----------
 export async function carregar() {
-  const [ed, ma, me, lista, banco] = await Promise.all([
+  const [ed, ma, me, lista, banco, sims] = await Promise.all([
     gh.lerJson('edital.json'), gh.lerJson('materias.json'),
-    gh.lerJson('dados/metas.json'), gh.listar('dados'), gh.listar('questoes'),
+    gh.lerJson('dados/metas.json'), gh.listar('dados'), gh.listar('questoes'), gh.listar('simulados'),
   ]);
+  est.simulados = sims.filter(f => f.type !== 'dir' && f.name.endsWith('.json')).map(f => f.name.replace(/\.json$/, ''));
   if (!ed || !ma) throw new Error('O repositório não tem edital.json ou materias.json.');
   est.edital = ed.dados;
   est.materias = ma.dados;
@@ -48,13 +49,23 @@ export async function carregar() {
   est.carregado = true;
 }
 
+/** Questões de um assunto (ID do edital) ou de um simulado pronto ('sim:<nome>'). */
 export async function bancoDe(id) {
+  if (id.startsWith('sim:')) {
+    if (!(id in est.banco)) { const r = await gh.lerJson(`simulados/${id.slice(4)}.json`); est.banco[id] = r ? r.dados : []; }
+    return est.banco[id];
+  }
   if (!est.comBanco.has(id)) return [];
   if (!(id in est.banco)) {
     const r = await gh.lerJson(`questoes/${id}.json`);
     est.banco[id] = r ? r.dados : [];
   }
   return est.banco[id];
+}
+
+export async function imagem(caminho) {
+  if (!(caminho in est.imagens)) est.imagens[caminho] = await gh.lerImagem(caminho);
+  return est.imagens[caminho];
 }
 
 export async function salvarMetas(novas) {
@@ -187,7 +198,7 @@ export const DOMINADO = 'Dominado';
 /** Respostas de prova entre ini e fim (datas AAAA-MM-DD), cada uma com a data da prova. */
 export function respostasProva(ini, fim) {
   return est.tentativas
-    .filter(t => t.modo !== 'treino' && t.data >= ini && t.data <= fim)
+    .filter(t => (t.modo === 'prova' || t.modo === 'simulado') && t.data >= ini && t.data <= fim)
     .flatMap(t => t.itens.map(i => ({ ...i, data: t.data })));
 }
 
@@ -226,4 +237,35 @@ export function minutos(ini, fim, codigo) {
   return est.sessoes
     .filter(s => s.data >= ini && s.data <= fim && (!codigo || materiaDe(s.assunto) === codigo))
     .reduce((t, s) => t + s.minutos, 0);
+}
+
+// ---------- caderno de erros ----------
+export const INTERVALOS_ERRO = [1, 7, 30]; // dias até rever o fato depois de errar, e depois de cada acerto na revisão
+
+/**
+ * Caderno de erros, calculado a partir de todas as respostas (qualquer modo), em ordem.
+ * Errou: o fato (família) entra no caderno e volta em 1 dia. Acertou na data ou depois: avança para 7 e 30 dias;
+ * acertou na de 30 dias: sai do caderno. Errou de novo: volta para 1 dia.
+ * Devolve uma lista { familia, assunto, etapa, proxima, erros, ultimaQ, vencida }.
+ */
+export function caderno() {
+  const resp = est.tentativas
+    .flatMap(t => t.itens.map(i => ({ ...i, data: t.data, hora: t.hora })))
+    .sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+  const m = new Map();
+  for (const r of resp) {
+    const fam = r.familia || r.q;
+    let x = m.get(fam);
+    if (!r.certa && !r.anulada) {
+      if (!x) { x = { familia: fam, assunto: r.assunto, erros: 0 }; m.set(fam, x); }
+      x.erros += 1; x.etapa = 0; x.proxima = addDias(r.data, INTERVALOS_ERRO[0]); x.ultimaQ = r.q; x.ultimoErro = r.data;
+    } else if (x && x.etapa != null && r.data >= x.proxima) {
+      x.etapa += 1;
+      if (x.etapa >= INTERVALOS_ERRO.length) x.etapa = null; // saiu do caderno
+      else x.proxima = addDias(r.data, INTERVALOS_ERRO[x.etapa]);
+    }
+  }
+  const h = hoje();
+  return [...m.values()].filter(x => x.etapa != null).map(x => ({ ...x, vencida: x.proxima <= h }))
+    .sort((a, b) => a.proxima.localeCompare(b.proxima));
 }

@@ -10,9 +10,20 @@ let confirmandoSair = 0;
 
 const letraNaTela = (it, orig) => LETRAS[it.ordem.indexOf(orig)];
 
+const fontesDe = s => s.fontes || s.assuntos;
 function mapaQuestoes(s) {
-  if (!s.assuntos.every(a => a in D.est.banco || !D.est.comBanco.has(a))) return null;
-  return new Map(s.assuntos.flatMap(a => D.est.banco[a] || []).map(q => [q.id, q]));
+  if (!fontesDe(s).every(a => a in D.est.banco || (!a.startsWith('sim:') && !D.est.comBanco.has(a)))) return null;
+  return new Map(fontesDe(s).flatMap(a => D.est.banco[a] || []).map(q => [q.id, q]));
+}
+
+/** Figuras da questão (PNG no repositório privado), carregadas pela API. */
+export function figuras(q) {
+  if (!q.imagens || !q.imagens.length) return null;
+  return h('div', { class: 'q-figuras' }, q.imagens.map((cam, i) => {
+    const img = h('img', { alt: `Figura ${i + 1} da questão`, loading: 'lazy' });
+    D.imagem(cam).then(url => { if (url) img.src = url; else img.replaceWith(h('p', { class: 'vazio' }, 'Figura não encontrada: ' + cam)); });
+    return img;
+  }));
 }
 
 export function sairDaTelaCheia() {
@@ -63,7 +74,7 @@ export function alternativas(q, it, { revelar, aoClicar } = {}) {
 }
 
 function cartao(s) {
-  const prova = s.modo === 'prova';
+  const prova = P.semConsulta(s);
   return h('section', { class: 'bloco cartao', 'aria-label': prova ? 'Cartão-resposta' : 'Andamento do treino' },
     h('h2', null, prova ? 'Cartão-resposta' : 'Andamento'),
     h('ol', { class: 'cartao-linhas' }, s.itens.map((it, i) => {
@@ -83,7 +94,7 @@ function cartao(s) {
 }
 
 function conteudo(s, mapa) {
-  const prova = s.modo === 'prova';
+  const prova = P.semConsulta(s);
   const it = s.itens[s.atual];
   const q = mapa.get(it.q);
   const marcadas = s.itens.filter(i => i.resposta).length;
@@ -95,12 +106,12 @@ function conteudo(s, mapa) {
     ? h('button', { class: 'botao botao-forte', onclick: () => {
       if (!confirmar) { confirmando = Date.now(); redesenhar(); return; }
       entregarAgora(s, 'manual');
-    } }, confirmar ? (brancas ? `Confirmar entrega (${brancas} em branco)` : 'Confirmar entrega') : 'Entregar prova')
-    : h('button', { class: 'botao', onclick: () => entregarAgora(s, 'manual') }, 'Encerrar treino');
+    } }, confirmar ? (brancas ? `Confirmar entrega (${brancas} em branco)` : 'Confirmar entrega') : (s.modo === 'simulado' ? 'Entregar simulado' : 'Entregar prova'))
+    : h('button', { class: 'botao', onclick: () => entregarAgora(s, 'manual') }, s.modo === 'revisao' ? 'Encerrar revisão' : 'Encerrar treino');
 
   const topo = h('div', { class: 'sessao-topo' },
     h('div', null,
-      h('p', { class: 'olho' }, prova ? 'Prova sem consulta' : 'Treino: correção na hora'),
+      h('p', { class: 'olho' }, prova ? P.nomeModo(s.modo) + ' — sem consulta' : P.nomeModo(s.modo) + ': correção na hora'),
       h('h1', null, s.titulo)),
     h('div', { class: 'sessao-status' },
       h('span', { class: 'relogio-prova', [prova ? 'data-prova-relogio' : 'data-treino-relogio']: '', 'aria-label': prova ? 'Tempo restante' : 'Tempo de treino' },
@@ -130,9 +141,11 @@ function conteudo(s, mapa) {
           : h('button', { class: 'botao botao-forte', onclick: () => { P.irPara(s, s.itens.findIndex(x => !x.conferida)); redesenhar(); } }, 'Ir para a que falta')];
 
     corpo = h('section', { class: 'bloco questao' },
-      h('p', { class: 'q-num' }, `Questão ${s.atual + 1} de ${s.itens.length}`, !prova && h('span', { class: 'rot-sub' }, it.assunto)),
+      h('p', { class: 'q-num' }, `Questão ${s.atual + 1} de ${s.itens.length}`, !prova && h('span', { class: 'rot-sub' }, it.assunto),
+        s.modo === 'simulado' && h('span', { class: 'rot-sub' }, (D.materia(D.materiaDe(it.assunto)) || {}).nome)),
       q.texto_apoio && h('div', { class: 'q-apoio' }, q.texto_apoio),
       h('p', { class: 'q-enun', id: 'q-enun' }, q.enunciado),
+      figuras(q),
       alternativas(q, it, { revelar, aoClicar: orig => { P.marcar(s, orig); redesenhar(); } }),
       revelar && aviso(acertou ? 'Você acertou.' : `Você marcou ${letraNaTela(it, it.resposta)}. A certa é ${letraNaTela(it, it.gabarito)}.`, acertou ? 'ok' : 'erro'),
       revelar && fontesDa(q),
@@ -161,7 +174,7 @@ export function telaSessao() {
   if (mapa) tela.append(...conteudo(s, mapa).filter(Boolean));
   else {
     tela.append(aviso('Carregando as questões…'));
-    P.bancoDe(s.assuntos).then(redesenhar).catch(e => tela.replaceChildren(aviso('Não consegui carregar as questões: ' + e.message, 'erro')));
+    P.bancoDe(fontesDe(s)).then(redesenhar).catch(e => tela.replaceChildren(aviso('Não consegui carregar as questões: ' + e.message, 'erro')));
   }
   return tela;
 }
@@ -178,7 +191,7 @@ document.addEventListener('keydown', e => {
   if (idx >= 0 && idx < it.ordem.length) { P.marcar(s, it.ordem[idx]); }
   else if (e.key === 'ArrowRight') P.irPara(s, s.atual + 1);
   else if (e.key === 'ArrowLeft') P.irPara(s, s.atual - 1);
-  else if (e.key === 'Enter' && s.modo === 'treino' && e.target === document.body) {
+  else if (e.key === 'Enter' && !P.semConsulta(s) && e.target === document.body) {
     if (!it.conferida) P.conferir(s);
     else { const p = s.itens.findIndex(x => !x.conferida); if (p >= 0) P.irPara(s, p); else return entregarAgora(s, 'manual'); }
   } else return;
@@ -189,7 +202,7 @@ document.addEventListener('keydown', e => {
 setInterval(() => {
   const s = P.sessao();
   if (!s) return;
-  if (s.modo === 'prova') {
+  if (P.semConsulta(s)) {
     const r = P.restanteMs(s);
     document.querySelectorAll('[data-prova-relogio]').forEach(el => { el.textContent = relogio(Math.max(0, r)); el.classList.toggle('pouco-tempo', r < 5 * 60000); });
     if (r <= 0) entregarAgora(s, 'tempo');

@@ -9,6 +9,8 @@ import { ajustes } from './telas/ajustes.js';
 import { entrada } from './telas/entrada.js';
 import { telaSessao, conferirVolta } from './telas/sessao.js';
 import { telaResultado } from './telas/resultado.js';
+import { telaSimulado } from './telas/simulado.js';
+import { telaRevisao } from './telas/revisao.js';
 import * as P from './prova.js';
 
 const raiz = document.getElementById('app');
@@ -22,12 +24,22 @@ function rota() {
   return { tela: partes[0] || 'painel', param: partes[1] || '', q: Object.fromEntries(new URLSearchParams(qs || '')) };
 }
 
+let _pend = null;
+const pendRevisao = () => _pend;
+function contarRevisao() {
+  const sit = D.situacao();
+  _pend = D.caderno().filter(x => x.vencida).length + [...sit.values()].filter(x => x.vencida).length;
+}
+
 function desenharAbas(r) {
+  contarRevisao();
   const atual = r.tela === 'm' ? r.param : r.tela === 'a' ? D.materiaDe(r.param) : r.tela;
   const aba = (href, chave, texto) => h('a', { href, class: 'aba', 'aria-current': chave === atual ? 'page' : null }, texto);
   nav.replaceChildren(
     aba('#/painel', 'painel', 'Painel'),
     ...D.est.materias.map(m => aba('#/m/' + m.codigo, m.codigo, m.curto)),
+    aba('#/simulado', 'simulado', 'Simulado'),
+    aba('#/revisao', 'revisao', ['Revisão', pendRevisao() ? h('span', { class: 'aba-num', 'aria-label': `${pendRevisao()} para hoje` }, String(pendRevisao())) : null]),
     aba('#/ajustes', 'ajustes', 'Ajustes'));
   const ativa = nav.querySelector('[aria-current]');
   if (ativa) ativa.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -54,7 +66,7 @@ function desenhar() {
   if (!D.est.carregado) return;
   let r = rota();
   const s = P.sessao();
-  const emProva = !!s && s.modo === 'prova';
+  const emProva = P.semConsulta(s);
   if (emProva && r.tela !== 'sessao') { history.replaceState(null, '', '#/sessao'); r = rota(); }
   document.body.classList.toggle('em-prova', emProva);
   const foco = document.activeElement && document.activeElement.id;
@@ -68,6 +80,8 @@ function desenhar() {
   else if (r.tela === 'ajustes') tela = ajustes();
   else if (r.tela === 'sessao') tela = telaSessao();
   else if (r.tela === 'resultado') tela = telaResultado(r.param);
+  else if (r.tela === 'simulado') tela = telaSimulado();
+  else if (r.tela === 'revisao') tela = telaRevisao(r.q);
   else tela = painel(r.q);
   raiz.replaceChildren(tela);
   const titulo = tela.querySelector('h1');

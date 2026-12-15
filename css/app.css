@@ -387,3 +387,22 @@ blockquote { margin: .3rem 0 .6rem; padding: .5rem .9rem; border-left: 4px solid
 
 .minis.um { grid-template-columns: 1fr; }
 .minis.um .mini-area { height: 10rem; }
+
+/* ---------- fase 4: simulado e revisão ---------- */
+.aba-num { display: inline-block; margin-left: .35rem; min-width: 1.5rem; padding: 0 .4rem; border-radius: 999px; background: var(--atencao); color: var(--papel); font-size: .8rem; font-weight: 700; text-align: center; }
+.tabela-sim tfoot th, .tabela-sim tfoot td { font-weight: 700; border-top: 2px solid var(--pauta); padding: .6rem; text-align: left; }
+.tabela-sim tfoot .num { text-align: right; }
+.tabela-sim tfoot th { border-bottom: 0; }
+.tabela-sim + .modo, .tabela-sim + div { margin-top: 1rem; }
+.caderno-acao { margin: 1rem 0; }
+.q-figuras { display: grid; gap: .8rem; margin: 0 0 1.1rem; }
+.q-figuras img { max-width: 100%; height: auto; border: 2px solid var(--pauta); border-radius: 8px; background: #FFFFFF; }
+@media (max-width: 700px) {
+  .tabela-sim tfoot { display: block; }
+  .tabela-sim tfoot tr { grid-template-columns: 1fr; border-top: 2px solid var(--pauta); border-bottom: 0; }
+  .tabela-sim tfoot th, .tabela-sim tfoot td { border: 0; padding: 0; }
+  .tabela-sim tfoot td:empty { display: none; }
+}
+@media (max-width: 700px) {
+  .tabela:not(:has(.td-bolha)) tr { grid-template-columns: 1fr; }
+}

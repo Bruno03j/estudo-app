@@ -95,7 +95,13 @@ export function painel(q) {
     kNota,
     kpi(geral.n ? fmtPct(geral.pct) : '—', 'de acerto nas provas', geral.n ? `${geral.certas} de ${geral.n} questões · meta ${fmtPct(meta)}` : 'nenhuma prova no período', geral.n ? (geral.pct >= meta ? 'ok' : 'atencao') : null),
     kpi(String(semanaN), 'questões de prova na semana', `semana de ${fmtDM(semana)} a ${fmtDM(fim)}`),
-    kpi(geral.n ? `${fmtNum(Math.round(geral.seg / 6) / 10)} min` : '—', 'por questão, em média', `ritmo da prova real: ${4} min`, geral.n ? (geral.seg <= 240 ? 'ok' : 'atencao') : null)));
+    kpi(geral.n ? `${fmtNum(Math.round(geral.seg / 6) / 10)} min` : '—', 'por questão, em média', `ritmo da prova real: ${4} min`, geral.n ? (geral.seg <= 240 ? 'ok' : 'atencao') : null),
+    (() => {
+      const sim = D.est.tentativas.filter(t => t.modo === 'simulado' && t.data <= fim && t.pontos_max).sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora))[0];
+      if (!sim) return kpi('—', 'último simulado', 'nenhum ainda: veja a aba Simulado');
+      const n = sim.pontos / sim.pontos_max * nota.total;
+      return kpi(`${fmtNum(Math.round(n * 10) / 10)} de ${nota.total}`, 'último simulado', `${fmtData(sim.data)} · ${sim.titulo}`, n >= metaPts ? 'ok' : 'atencao');
+    })()));
 
   // acerto por matéria (ou por assunto)
   const linhasAc = mat

@@ -15,7 +15,7 @@ function historico(assuntos) {
     const ac = itens.filter(i => i.certa).length;
     return h('li', null,
       h('a', { href: '#/resultado/' + t.id },
-        h('strong', null, fmtData(t.data)), ` · ${t.modo === 'prova' ? 'Prova' : 'Treino'} · ${ac} de ${itens.length}`),
+        h('strong', null, fmtData(t.data)), ` · ${P.nomeModo(t.modo)} · ${ac} de ${itens.length}`),
       h('span', { class: 'tag tag-ac ac-' + D.faixa(itens.length ? ac / itens.length : null, D.MIN_QUESTOES) }, itens.length ? fmtPct(ac / itens.length) : '—'));
   }));
 }
@@ -54,7 +54,7 @@ export function blocoQuestoes({ assuntos, titulo, voltar, maxQuestoes = 10, font
       h('p', { class: 'banco-num' }, h('strong', null, `${banco.length} questões`),
         ` em ${fams} ${fams === 1 ? 'família' : 'famílias'} de variantes · fácil ${porDif[0]}, média ${porDif[1]}, difícil ${porDif[2]}`),
       ativa
-        ? [aviso(`Há ${ativa.modo === 'prova' ? 'uma prova' : 'um treino'} em andamento: ${ativa.titulo}.`, 'atencao'),
+        ? [aviso(`Há uma sessão em andamento (${P.nomeModo(ativa.modo)}): ${ativa.titulo}.`, 'atencao'),
           h('div', { class: 'botoes' },
             h('a', { class: 'botao botao-forte', href: '#/sessao' }, 'Continuar'),
             h('button', { class: 'botao botao-leve', onclick: () => { if (confirm('Abandonar sem gravar?')) { P.abandonar(); redesenhar(); } } }, 'Abandonar'))]

@@ -62,6 +62,14 @@ export async function lerJson(caminho) {
   return { dados: JSON.parse(b64dec(r.content)), sha: r.sha };
 }
 
+/** Lê um arquivo binário (ex.: PNG) e devolve um endereço data: para mostrar na tela. */
+export async function lerImagem(caminho) {
+  const r = await req(caminhoRepo(caminho));
+  if (!r || r.encoding !== 'base64') return null;
+  const tipo = /\.jpe?g$/i.test(caminho) ? 'image/jpeg' : 'image/png';
+  return `data:${tipo};base64,${r.content.replace(/\s/g, '')}`;
+}
+
 /** Grava um JSON (cria ou substitui). Devolve o sha novo. */
 export async function gravarJson(caminho, dados, sha, mensagem) {
   const body = { message: mensagem, content: b64enc(JSON.stringify(dados, null, 1) + '\n') };
