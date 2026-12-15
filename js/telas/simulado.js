@@ -54,7 +54,7 @@ function blocoCompleto() {
 
   return bloco({
     titulo: 'Simulado no formato da ALMT', classe: 'b-largo',
-    legenda: '60 questões: Português 15, RLM 6, Conhecimentos Gerais 5, Legislação 4, Informática 10 e Específicos 20 (7, 7 e 6). Prova de 4 horas, sem consulta, em tela cheia; saídas da tela ficam registradas. A versão de cada fato é sorteada e evita as que você viu nos últimos 30 dias.',
+    legenda: '60 questões: Português 15, RLM 6, Conhecimentos Gerais 5, Legislação 4, Informática 10 e Específicos 20 (Adm. Pública 10, Adm. Materiais 5, Arquivologia 5, como em 2013). Prova de 4 horas, sem consulta, em tela cheia; saídas da tela ficam registradas. A versão de cada fato é sorteada e evita as que você viu nos últimos 30 dias.',
     fonte: 'questoes/<assunto>.json (banco do agente gerador) e materias.json; formato do edital ALMT 01/2013',
   }, alvo);
 }

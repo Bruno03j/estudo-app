@@ -89,14 +89,9 @@ export async function iniciar({ modo, titulo, voltar, assuntos, n, umaPorFamilia
 
 // ---------- simulado e revisão de erros ----------
 
-/** Quantas questões de cada matéria no simulado: como na ALMT 2013 (os 20 dos Específicos divididos 7, 7 e 6). */
+/** Quantas questões de cada matéria no simulado: as de materias.json (divisão da prova ALMT 2013). */
 export function alvoSimulado() {
-  const alvo = {};
-  let restoEsp = 20;
-  const esp = D.est.materias.filter(m => m.bloco === 'Específicos');
-  for (const m of D.est.materias) if (m.bloco !== 'Específicos') alvo[m.codigo] = Math.round(m.questoes);
-  esp.forEach((m, i) => { const n = Math.ceil(restoEsp / (esp.length - i)); alvo[m.codigo] = n; restoEsp -= n; });
-  return alvo;
+  return Object.fromEntries(D.est.materias.map(m => [m.codigo, Math.round(m.questoes)]));
 }
 
 /** Sorteia o simulado: por matéria, uma versão por família, até o alvo. Devolve { questoes, porMateria }. */
